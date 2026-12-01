@@ -168,10 +168,10 @@ table.plain th { padding: 10px 14px; }
 .cfwrap { position: relative; }
 .cfpanel { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; width: 320px; max-width: calc(100vw - 32px); background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(20,50,90,.18); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .cfpanel input[type=search] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
-#cfList { max-height: 300px; overflow: auto; display: flex; flex-direction: column; }
-#cfList label { display: flex; gap: 8px; align-items: center; padding: 6px 4px; border-radius: 6px; cursor: pointer; font-size: 14px; }
-#cfList label:hover { background: var(--kim-blue-tint); }
-#cfList label span.n { margin-left: auto; color: var(--muted); font-size: 12px; }
+#cfList, #rcList { max-height: 300px; overflow: auto; display: flex; flex-direction: column; }
+#cfList label, #rcList label { display: flex; gap: 8px; align-items: center; padding: 6px 4px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+#cfList label:hover, #rcList label:hover { background: var(--kim-blue-tint); }
+#cfList label span.n, #rcList label span.n { margin-left: auto; color: var(--muted); font-size: 12px; }
 .cfactions { display: flex; justify-content: flex-end; }
 .repfilters { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-end; margin-bottom: 14px; }
 .repf { display: flex; flex-direction: column; gap: 4px; }
