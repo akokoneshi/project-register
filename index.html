@@ -173,6 +173,28 @@ table.plain th { padding: 10px 14px; }
 #cfList label:hover { background: var(--kim-blue-tint); }
 #cfList label span.n { margin-left: auto; color: var(--muted); font-size: 12px; }
 .cfactions { display: flex; justify-content: flex-end; }
+.repfilters { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-end; margin-bottom: 14px; }
+.repf { display: flex; flex-direction: column; gap: 4px; }
+.repf .lab { font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--kim-blue-dark); }
+.repbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.repbtns { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.repwrap { overflow-x: auto; }
+.rep-table { font-size: 13px; }
+.rep-table th { padding: 9px 10px; }
+.rep-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rep-table .none { color: var(--danger); }
+.printonly { display: none; }
+@media print {
+  @page report { size: landscape; margin: 12mm; }
+  body { background: #fff !important; }
+  #reportView { page: report; box-shadow: none; border: 0; padding: 0; }
+  body.printing-report #app > *:not(#reportView), body.printing-report #gate, .noprint { display: none !important; }
+  .printonly { display: block; margin-bottom: 8px; font-size: 13px; }
+  .rep-table { font-size: 10px; }
+  .rep-table th, .rep-table td { padding: 4px 6px; }
+  .rep-table tr { break-inside: avoid; }
+  .rep-table thead { display: table-header-group; }
+}
 .sugg { position: absolute; left: 0; right: 0; top: calc(100% + 2px); z-index: 30; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(20,50,90,.18); max-height: 280px; overflow: auto; }
 .sopt { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 12px; cursor: pointer; border-bottom: 1px solid var(--line); }
 .sopt:last-child { border-bottom: 0; }
@@ -243,6 +265,7 @@ table.plain th { padding: 10px 14px; }
         <option>Active</option><option>Bidding</option><option>On hold</option><option>Complete</option>
       </select>
       <input id="q" class="search" type="search" placeholder="Search job #, project, customer, contact…" aria-label="Search projects">
+      <button id="reportBtn" class="btn" type="button">Report</button>
       <button id="importBtn" class="btn" type="button">Import projects</button>
       <button id="addBtn" class="btn primary" type="button">+ Add project</button>
     </div>
@@ -261,6 +284,45 @@ table.plain th { padding: 10px 14px; }
       <div class="empty" id="empty"><strong>Loading projects…</strong>Your saved projects will appear here.</div>
     </div>
     <p class="notice" id="notice"><button id="signOutBtn" class="btn" type="button" style="padding:2px 10px;margin-right:8px">Sign out</button>Tap any project to view it. Everyone with a Materials login sees the same register.</p>
+  </section>
+
+  <section id="reportView" class="panel" hidden>
+    <div class="detail-top noprint"><button id="repBack" class="btn" type="button">← All projects</button></div>
+    <div class="detail-head noprint"><h2>Job report</h2></div>
+    <div class="repfilters noprint">
+      <div class="repf"><span class="lab">Customer</span>
+        <div class="cfwrap" id="rcWrap">
+          <button type="button" id="rcBtn" class="btn" aria-haspopup="true" aria-expanded="false">All clients ▾</button>
+          <div id="rcPanel" class="cfpanel" hidden>
+            <input id="rcSearch" type="search" placeholder="Find a client…" aria-label="Find a client" autocomplete="off">
+            <div id="rcList" role="group" aria-label="Clients"></div>
+            <div class="cfactions"><button type="button" id="rcClear" class="btn">Show all clients</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="repf"><span class="lab">Location</span>
+        <div class="seg" role="group" aria-label="Report location" id="rLoc">
+          <button type="button" data-loc="all" aria-pressed="true">All</button>
+          <button type="button" data-loc="CT" aria-pressed="false">Connecticut</button>
+          <button type="button" data-loc="WC" aria-pressed="false">Hudson Valley</button>
+        </div>
+      </div>
+      <div class="repf"><span class="lab">Status</span>
+        <div class="seg" role="group" aria-label="Report status" id="rStatus"></div>
+      </div>
+    </div>
+    <div class="repbar noprint">
+      <span id="repCount" class="notice"></span>
+      <span class="repbtns">
+        <button id="repPrint" class="btn" type="button">Print</button>
+        <button id="repPdf" class="btn" type="button">Download PDF</button>
+        <button id="repXlsx" class="btn primary" type="button">Download Excel</button>
+      </span>
+    </div>
+    <p id="repErr" class="notice noprint" role="alert" hidden style="color:var(--danger)"></p>
+    <div class="printonly rephead"><b>Kim Industries · Project Register report</b><br><span id="repHeadSub"></span></div>
+    <div class="repwrap"><table class="rep-table" id="repTable"><thead></thead><tbody></tbody></table></div>
+    <p id="repEmpty" class="notice" hidden style="padding:18px 0">No jobs match these filters.</p>
   </section>
 
   <section id="importView" class="panel" hidden>

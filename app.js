@@ -110,6 +110,8 @@
     $("clientView").hidden = m !== "client";
     $("clientEdit").hidden = m !== "clientedit";
     $("importView").hidden = m !== "import";
+    $("reportView").hidden = m !== "report";
+    document.body.classList.toggle("printing-report", m === "report");
     $("detail").hidden = m !== "view";
     $("form").hidden = m !== "edit";
     $("tabs").hidden = !(m === "list" || m === "clients" || m === "client");
@@ -132,6 +134,7 @@
 
   // ---------- List ----------
   function render() {
+    if (mode === "report") renderReport();
     $("n-all").textContent = loaded ? projects.length : "–";
     $("n-ct").textContent = loaded ? projects.filter(p => p.location === "CT").length : "–";
     $("n-wc").textContent = loaded ? projects.filter(p => p.location === "WC").length : "–";
@@ -478,6 +481,148 @@
   }
 
   let importItems = [];
+
+  // ---------- Report (preview, print, PDF, Excel) ----------
+  const rep = { clients: [], loc: "all", statuses: [] };
+  let repOptions = [], repData = [];
+  const LOC_LABEL = { CT: "Connecticut", WC: "Hudson Valley" };
+  const REP_COLS = [
+    { k: "job", h: "Job #", w: 10 }, { k: "name", h: "Project", w: 34 }, { k: "customer", h: "Customer", w: 30 },
+    { k: "location", h: "Location", w: 15 }, { k: "town", h: "Town", w: 20 }, { k: "status", h: "Status", w: 11 },
+    { k: "pm", h: "Project Manager", w: 22 }, { k: "ap", h: "Invoicing contact", w: 36 },
+    { k: "estimateNo", h: "Estimate #", w: 12, xlsxOnly: true }, { k: "bidNo", h: "Bid #", w: 12, xlsxOnly: true }
+  ];
+  const NO_PM = "None assigned";
+  function repRows() {
+    const keep = p => (rep.loc === "all" || p.location === rep.loc) &&
+      (!rep.statuses.length || rep.statuses.includes(p.status)) &&
+      (!rep.clients.length || rep.clients.includes((p.customer || "").trim().toLowerCase()));
+    return projects.filter(keep).map(p => {
+      const cs = contactsOf(p), pm = cs.find(c => c.type === "Project Manager" && c.name), ap = cs.find(c => c.type === "Accounts Payable" && (c.name || c.email));
+      return { job: p.job || "", name: p.name || "", customer: (p.customer || "").trim(), location: LOC_LABEL[p.location] || p.location || "", town: p.town || "", status: p.status || "",
+        pm: pm ? pm.name : NO_PM, ap: ap ? [ap.name, ap.email].filter(Boolean).join(" · ") : "", estimateNo: p.estimateNo || "", bidNo: p.bidNo || "" };
+    }).sort((a, b) => a.customer.localeCompare(b.customer, undefined, { sensitivity: "base" }) || String(a.job).localeCompare(String(b.job), undefined, { numeric: true }));
+  }
+  function repSummary() {
+    const names = repOptions.filter(([k]) => rep.clients.includes(k)).map(([, e]) => e.name);
+    const parts = ["Customer: " + (names.length ? names.join(", ") : "All"), "Location: " + (rep.loc === "all" ? "All" : LOC_LABEL[rep.loc]), "Status: " + (rep.statuses.length ? rep.statuses.join(", ") : "All")];
+    return parts.join("   |   ");
+  }
+  const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  function renderReport() {
+    const counts = new Map();
+    projects.forEach(p => { const k = (p.customer || "").trim().toLowerCase(); if (!k) return; const e = counts.get(k) || { name: p.customer.trim(), n: 0 }; e.n++; counts.set(k, e); });
+    repOptions = [...counts.entries()].sort((x, y) => x[1].name.localeCompare(y[1].name, undefined, { sensitivity: "base" }));
+    rep.clients = rep.clients.filter(k => counts.has(k));
+    const names = repOptions.filter(([k]) => rep.clients.includes(k)).map(([, e]) => e.name);
+    $("rcBtn").textContent = (!rep.clients.length ? "All clients" : names.length === 1 ? names[0] : names.length + " clients") + " ▾";
+    const list = $("rcList"), keep = list.scrollTop, q = $("rcSearch").value.trim().toLowerCase(); list.textContent = "";
+    repOptions.filter(([k, e]) => !q || e.name.toLowerCase().includes(q)).forEach(([k, e]) => {
+      const lab = document.createElement("label"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = rep.clients.includes(k);
+      cb.addEventListener("change", () => { rep.clients = cb.checked ? rep.clients.concat(k) : rep.clients.filter(x => x !== k); renderReport(); });
+      lab.append(cb, document.createTextNode(e.name), el("span", "n", String(e.n))); list.appendChild(lab);
+    });
+    if (!list.children.length) list.appendChild(el("p", "notice", "No client matches."));
+    list.scrollTop = keep;
+    document.querySelectorAll("#rLoc button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.loc === rep.loc)));
+    const st = $("rStatus"); st.textContent = "";
+    const allB = el("button", "", "All"); allB.type = "button"; allB.setAttribute("aria-pressed", String(!rep.statuses.length));
+    allB.addEventListener("click", () => { rep.statuses = []; renderReport(); }); st.appendChild(allB);
+    STATUSES.forEach(x => { const b = el("button", "", x); b.type = "button"; b.setAttribute("aria-pressed", String(rep.statuses.includes(x)));
+      b.addEventListener("click", () => { rep.statuses = rep.statuses.includes(x) ? rep.statuses.filter(y => y !== x) : rep.statuses.concat(x); renderReport(); }); st.appendChild(b); });
+    repData = repRows();
+    const cols = REP_COLS.filter(c => !c.xlsxOnly);
+    const thead = $("repTable").tHead; thead.textContent = ""; const hr = thead.insertRow(); cols.forEach(c => hr.appendChild(el("th", "", c.h)));
+    hr.querySelectorAll("th").forEach(th => { th.style.padding = ""; });
+    const tb = $("repTable").tBodies[0]; tb.textContent = "";
+    repData.forEach(r => { const tr = tb.insertRow(); cols.forEach(c => { const td = tr.insertCell(); td.textContent = r[c.k]; if (c.k === "pm" && r.pm === NO_PM) td.className = "none"; }); });
+    $("repEmpty").hidden = repData.length > 0; $("repTable").hidden = !repData.length;
+    $("repCount").textContent = repData.length + (repData.length === 1 ? " job" : " jobs") + " in this report";
+    ["repPrint", "repPdf", "repXlsx"].forEach(id => { $(id).disabled = !repData.length; });
+    $("repHeadSub").textContent = today() + "  ·  " + repSummary() + "  ·  " + repData.length + " jobs";
+  }
+  function showReport() {
+    rep.clients = (view.clients || []).slice(); rep.loc = view.loc || "all"; rep.statuses = view.status ? [view.status] : [];
+    $("rcSearch").value = ""; $("repErr").hidden = true; setMode("report"); renderReport();
+  }
+  function rcOpen(open) { $("rcPanel").hidden = !open; $("rcBtn").setAttribute("aria-expanded", String(open)); if (open) { $("rcSearch").value = ""; renderReport(); $("rcSearch").focus(); } }
+  $("reportBtn").addEventListener("click", showReport);
+  $("repBack").addEventListener("click", showList);
+  $("rcBtn").addEventListener("click", () => rcOpen($("rcPanel").hidden));
+  $("rcSearch").addEventListener("input", renderReport);
+  $("rcClear").addEventListener("click", () => { rep.clients = []; renderReport(); });
+  document.addEventListener("click", e => { if (!$("rcPanel").hidden && !e.target.closest("#rcWrap")) rcOpen(false); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("rcPanel").hidden) { rcOpen(false); $("rcBtn").focus(); } });
+  document.querySelectorAll("#rLoc button").forEach(b => b.addEventListener("click", () => { rep.loc = b.dataset.loc; renderReport(); }));
+  $("repPrint").addEventListener("click", () => window.print());
+
+  const libs = {};
+  function loadLib(src) {
+    if (!libs[src]) libs[src] = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = src; sc.onload = res; sc.onerror = () => { delete libs[src]; rej(new Error("Could not load " + src)); }; document.head.appendChild(sc); });
+    return libs[src];
+  }
+  function saveBlob(blob, name) {
+    const a = document.createElement("a"), url = URL.createObjectURL(blob);
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+  const repFail = msg => { $("repErr").textContent = msg; $("repErr").hidden = false; };
+  const fileBase = () => "Project Register - " + today();
+
+  $("repXlsx").addEventListener("click", async () => {
+    $("repErr").hidden = true; const btn = $("repXlsx"), old = btn.textContent; btn.disabled = true; btn.textContent = "Preparing…";
+    try {
+      await loadLib("vendor/exceljs.min.js");
+      const wb = new ExcelJS.Workbook(); wb.creator = "Kim Industries Project Register"; wb.created = new Date();
+      const ws = wb.addWorksheet("Jobs", { views: [{ state: "frozen", ySplit: 4 }], pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "4:4" } });
+      ws.columns = REP_COLS.map(c => ({ width: c.w }));
+      ws.getCell("A1").value = "Kim Industries · Project Register"; ws.getCell("A1").font = { bold: true, size: 14, color: { argb: "FF145A92" } };
+      ws.getCell("A2").value = today() + "   |   " + repSummary() + "   |   " + repData.length + " jobs"; ws.getCell("A2").font = { size: 10, color: { argb: "FF5D6775" } };
+      const head = ws.getRow(4); REP_COLS.forEach((c, i) => { head.getCell(i + 1).value = c.h; });
+      head.eachCell(c => { c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1B75BC" } }; c.alignment = { vertical: "middle" }; });
+      head.height = 20;
+      repData.forEach((r, ri) => {
+        const row = ws.getRow(5 + ri);
+        REP_COLS.forEach((c, i) => { const cell = row.getCell(i + 1), v = r[c.k]; cell.value = (c.k === "job" && /^\d+$/.test(v)) ? Number(v) : v; cell.alignment = { vertical: "top", wrapText: c.k === "name" || c.k === "ap" }; if (c.k === "job") cell.alignment = { vertical: "top", horizontal: "left" };
+          cell.border = { bottom: { style: "thin", color: { argb: "FFDBE3EC" } } }; if (c.k === "pm" && v === NO_PM) cell.font = { color: { argb: "FFC8161D" } }; });
+      });
+      ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + repData.length, column: REP_COLS.length } };
+      const buf = await wb.xlsx.writeBuffer();
+      saveBlob(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), fileBase() + ".xlsx");
+    } catch (e) { repFail("Could not create the Excel file: " + e.message); }
+    btn.textContent = old; btn.disabled = !repData.length;
+  });
+
+  $("repPdf").addEventListener("click", async () => {
+    $("repErr").hidden = true; const btn = $("repPdf"), old = btn.textContent; btn.disabled = true; btn.textContent = "Preparing…";
+    try {
+      await loadLib("vendor/jspdf.umd.min.js"); await loadLib("vendor/jspdf.plugin.autotable.min.js");
+      const doc = new window.jspdf.jsPDF({ orientation: "landscape", unit: "pt", format: "letter" });
+      const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 36;
+      let y = M;
+      try {
+        const blob = await (await fetch("assets/kim-logo.png")).blob();
+        const url = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+        const dim = await new Promise((r, j) => { const im = new Image(); im.onload = () => r([im.naturalWidth, im.naturalHeight]); im.onerror = j; im.src = url; });
+        const h = 34, w = h * dim[0] / dim[1], cv = document.createElement("canvas"); cv.width = Math.round(w * 3); cv.height = Math.round(h * 3);   // shrink the logo so the PDF stays small
+        const im2 = await new Promise(r => { const im = new Image(); im.onload = () => r(im); im.src = url; }); cv.getContext("2d").drawImage(im2, 0, 0, cv.width, cv.height);
+        doc.addImage(cv.toDataURL("image/png"), "PNG", M, y, w, h, undefined, "FAST"); y += h + 8;
+      } catch (e) { /* logo is optional */ }
+      doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.setTextColor(20, 90, 146); doc.text("Project Register report", M, y + 10); y += 18;
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(93, 103, 117);
+      doc.text(doc.splitTextToSize(today() + "   |   " + repSummary() + "   |   " + repData.length + " jobs", W - 2 * M), M, y + 8); y += 20;
+      const cols = REP_COLS.filter(c => !c.xlsxOnly);
+      doc.autoTable({ startY: y, margin: { left: M, right: M, bottom: 40 }, head: [cols.map(c => c.h)], body: repData.map(r => cols.map(c => r[c.k])),
+        styles: { fontSize: 8, cellPadding: 3.5, textColor: [35, 31, 32], lineColor: [219, 227, 236], lineWidth: 0.4, overflow: "linebreak" },
+        headStyles: { fillColor: [27, 117, 188], textColor: 255, fontStyle: "bold" }, alternateRowStyles: { fillColor: [245, 249, 253] },
+        columnStyles: { 0: { cellWidth: 46 }, 3: { cellWidth: 62 }, 5: { cellWidth: 48 } },
+        didParseCell: d => { if (d.section === "body" && cols[d.column.index].k === "pm" && d.cell.raw === NO_PM) d.cell.styles.textColor = [200, 22, 29]; } });
+      const n = doc.getNumberOfPages();
+      for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(93, 103, 117); doc.text("Page " + i + " of " + n, W - M, H - 20, { align: "right" }); doc.text("Kim Industries · Project Register", M, H - 20); }
+      doc.save(fileBase() + ".pdf");
+    } catch (e) { repFail("Could not create the PDF: " + e.message); }
+    btn.textContent = old; btn.disabled = !repData.length;
+  });
+
   function showImport() { importItems = []; $("impFile").value = ""; $("impOut").textContent = ""; setMode("import"); }
   $("importBtn").addEventListener("click", showImport);
   $("impBack").addEventListener("click", showList);
