@@ -1,6 +1,6 @@
 (async function () {
   const LOC = { CT: "Connecticut", WC: "Hudson Valley, NY" };
-  const TYPES = ["Project Manager", "Assistant Project Manager", "Project Engineer", "Office/Project Administrator", "Accounts Payable", "Superintendent", "Estimator", "Purchasing", "Owner / Other"];
+  const TYPES = ["Project Manager", "Assistant Project Manager", "Project Engineer", "Office/Project Administrator", "Operations Manager", "Executive", "Accounts Payable", "Superintendent", "Estimator", "Purchasing", "Owner", "Other"];
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const blank = () => ({ type: "", name: "", email: "", phone: "" });
@@ -838,7 +838,7 @@
       const mk = (key, id, type, ph, auto) => { const inp = el("input"); inp.id = id; inp.type = type; inp.value = c[key] || ""; if (ph) inp.placeholder = ph; inp.autocomplete = auto || "off"; inp.addEventListener("input", () => { c[key] = inp.value; }); return inp; };
       const sel = el("select"); sel.id = P + "-type";
       const o0 = el("option", "", "Select type…"); o0.value = ""; sel.appendChild(o0);
-      TYPES.forEach(t => { const o = el("option", "", t); o.value = t; sel.appendChild(o); });
+      TYPES.concat(c.type && !TYPES.includes(c.type) ? [c.type] : []).forEach(t => { const o = el("option", "", t); o.value = t; sel.appendChild(o); });   // keeps an older type (e.g. "Owner / Other") selectable until you change it
       sel.value = c.type || "";
       sel.addEventListener("change", () => { c.type = sel.value; });
       const nameIn = mk("name", P + "-name", "text", "Start typing to search existing contacts");
