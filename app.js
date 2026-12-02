@@ -38,9 +38,14 @@
     return rec.contacts.filter(c => c.type === "Accounts Payable").map(asAP);
   }
 
+  // A project can be led by a Project Manager, an Assistant Project Manager, an Operations Manager or an Executive.
+  const LEAD_TYPES = ["Project Manager", "Assistant Project Manager", "Operations Manager", "Executive"];
   const isPM = c => (c.type || "") === "Project Manager";
-  // Project Managers always come first; everyone else keeps their saved order.
-  const ordered = p => { const cs = contactsOf(p); return cs.filter(isPM).concat(cs.filter(c => !isPM(c))); };
+  const isLead = c => LEAD_TYPES.includes(c.type || "");
+  const leadRank = c => { const i = LEAD_TYPES.indexOf(c.type || ""); return i < 0 ? LEAD_TYPES.length : i; };
+  // Leads always come first (Project Manager, then Assistant PM, Operations Manager, Executive); everyone else keeps their saved order.
+  const byLead = (x, y) => leadRank(x) - leadRank(y);
+  const ordered = p => contactsOf(p).slice().sort(byLead);
   const keyOf = c => (c.email || "").trim().toLowerCase() || (c.name || "").trim().toLowerCase();
   const sameCustomer = (p, cust) => (p.customer || "").trim().toLowerCase() === (cust || "").trim().toLowerCase();
   const recentFirst = (a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
@@ -178,11 +183,11 @@
       if (nums) n.appendChild(el("span", "note", nums));
       cell("c-cust").textContent = p.customer || "—";
       const cc = cell("c-contacts"); const cs = ordered(p);
-      const lines = cs.some(isPM) ? cs.slice() : [null].concat(cs);   // null = "no Project Manager" notice
+      const lines = cs.some(isLead) ? cs.slice() : [null].concat(cs);   // null = "no project lead" notice
       const box = el("span", "clines");
       lines.slice(0, 2).forEach(c => {
         const d = el("div");
-        if (!c) d.appendChild(el("span", "nopm", "Project Manager: none on this project"));
+        if (!c) d.appendChild(el("span", "nopm", "Project lead: none on this project"));
         else { d.appendChild(document.createTextNode(c.name || c.email || "—")); if (c.type) d.appendChild(el("small", "", " · " + c.type)); }
         box.appendChild(d);
       });
@@ -279,11 +284,11 @@
     const cs = ordered(p);
     box.appendChild(el("div", "sec-title", "Contacts (" + cs.length + ")"));
     const ul = el("ul", "clist");
-    if (!cs.some(isPM)) {
+    if (!cs.some(isLead)) {
       const li = document.createElement("li");
-      li.appendChild(el("strong", "", "Project Manager"));
+      li.appendChild(el("strong", "", "Project lead"));
       li.appendChild(el("span", "chip type", "Project Manager"));
-      const w = el("span", "nopm", "No Project Manager on this project. Use Edit project to add one.");
+      const w = el("span", "nopm", "No project lead on this project. Use Edit project to add a Project Manager, Assistant Project Manager, Operations Manager or Executive.");
       w.style.gridColumn = "span 2";
       li.appendChild(w);
       ul.appendChild(li);
@@ -489,7 +494,7 @@
   const REP_COLS = [
     { k: "job", h: "Job #", w: 10 }, { k: "name", h: "Project", w: 34 }, { k: "customer", h: "Customer", w: 30 },
     { k: "location", h: "Location", w: 15 }, { k: "town", h: "Town", w: 20 }, { k: "status", h: "Status", w: 11 },
-    { k: "pm", h: "Project Manager", w: 22 }, { k: "ap", h: "Invoicing contact", w: 36 },
+    { k: "pm", h: "Project lead", w: 26 }, { k: "ap", h: "Invoicing contact", w: 36 },
     { k: "estimateNo", h: "Estimate #", w: 12, xlsxOnly: true }, { k: "bidNo", h: "Bid #", w: 12, xlsxOnly: true }
   ];
   const NO_PM = "None assigned";
@@ -498,9 +503,9 @@
       (!rep.statuses.length || rep.statuses.includes(p.status)) &&
       (!rep.clients.length || rep.clients.includes((p.customer || "").trim().toLowerCase()));
     return projects.filter(keep).map(p => {
-      const cs = contactsOf(p), pm = cs.find(c => c.type === "Project Manager" && c.name), ap = cs.find(c => c.type === "Accounts Payable" && (c.name || c.email));
+      const cs = contactsOf(p), pm = cs.filter(c => isLead(c) && c.name).sort(byLead)[0], ap = cs.find(c => c.type === "Accounts Payable" && (c.name || c.email));
       return { job: p.job || "", name: p.name || "", customer: (p.customer || "").trim(), location: LOC_LABEL[p.location] || p.location || "", town: p.town || "", status: p.status || "",
-        pm: pm ? pm.name : NO_PM, ap: ap ? [ap.name, ap.email].filter(Boolean).join(" · ") : "", estimateNo: p.estimateNo || "", bidNo: p.bidNo || "" };
+        pm: pm ? pm.name + (pm.type === "Project Manager" ? "" : " (" + pm.type + ")") : NO_PM, ap: ap ? [ap.name, ap.email].filter(Boolean).join(" · ") : "", estimateNo: p.estimateNo || "", bidNo: p.bidNo || "" };
     }).sort((a, b) => a.customer.localeCompare(b.customer, undefined, { sensitivity: "base" }) || String(a.job).localeCompare(String(b.job), undefined, { numeric: true }));
   }
   function repSummary() {
@@ -730,7 +735,7 @@
       if (!c.name) { kErr(n + " needs a name."); return; }
       if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)) { kErr(n + " email doesn't look right."); return; }
     }
-    contacts.sort((x, y) => (isPM(y) ? 1 : 0) - (isPM(x) ? 1 : 0));
+    contacts.sort(byLead);
     $("kSaveBtn").disabled = true;
     try {
       // 1) projects follow the new name (they are linked to a client by its name)
@@ -929,7 +934,7 @@
     if (dup) { showErr("Job " + data.job + " is already used by “" + dup.name + "”."); return; }
     if (!col) { showErr("Saving isn't available right now. Reload the page and try again."); return; }
 
-    contacts.sort((x, y) => (isPM(y) ? 1 : 0) - (isPM(x) ? 1 : 0));
+    contacts.sort(byLead);
     data.contacts = contacts;
     data.autoInvoicing = !!formAuto;
     data.updatedAt = new Date().toISOString();
