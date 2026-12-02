@@ -182,7 +182,7 @@ table.plain th { padding: 10px 14px; }
 .rep-table { font-size: 13px; }
 .rep-table th { padding: 9px 10px; }
 .rep-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-.rep-table .none { color: var(--danger); }
+.rep-table td.multi { white-space: pre-line; }
 .printonly { display: none; }
 @media print {
   @page report { size: landscape; margin: 12mm; }
@@ -387,6 +387,7 @@ table.plain th { padding: 10px 14px; }
       <div class="field"><label for="f-town">Town / site</label><input id="f-town" autocomplete="off" placeholder="Optional"></div>
       <div class="field"><label for="f-status">Status</label>
         <select id="f-status"><option>Active</option><option>Bidding</option><option>On hold</option><option>Complete</option></select></div>
+      <div class="field"><label for="f-kim">Kim Industries Project Manager</label><input id="f-kim" autocomplete="off" list="kimList" placeholder="Optional"><datalist id="kimList"></datalist></div>
       <div class="sub wide"><span>Contacts</span><small>Add at least one contact and choose what kind of contact they are.</small></div>
       <div class="wide" id="contactRows"></div>
       <div class="wide" id="autoInvBox"></div>

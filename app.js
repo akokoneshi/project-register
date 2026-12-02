@@ -161,7 +161,7 @@
     });
 
     const q = view.q.trim().toLowerCase();
-    const hay = p => [p.job, p.estimateNo, p.bidNo, p.name, p.customer, p.town, p.notes].concat(contactsOf(p).map(c => [c.name, c.email, c.phone, c.type].join(" "))).join(" ").toLowerCase();
+    const hay = p => [p.job, p.estimateNo, p.bidNo, p.name, p.customer, p.kimPm, p.town, p.notes].concat(contactsOf(p).map(c => [c.name, c.email, c.phone, c.type].join(" "))).join(" ").toLowerCase();
     const sortVal = (p, k) => k === "location" ? LOC[p.location] : k === "contacts" ? ((contactsOf(p)[0] || {}).name || "") : (p[k] || "");
     const list = projects.filter(p =>
       (view.loc === "all" || p.location === view.loc) &&
@@ -206,6 +206,8 @@
 
     const dl = $("custList"); dl.textContent = "";
     clientsData().map(g => g.name).forEach(v => { const o = document.createElement("option"); o.value = v; dl.appendChild(o); });
+    const kl = $("kimList"); kl.textContent = "";   // names already used as a Kim Project Manager
+    [...new Set(projects.map(p => (p.kimPm || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)).forEach(v => { const o = document.createElement("option"); o.value = v; kl.appendChild(o); });
 
     if (mode === "view") renderDetail();
     else if (mode === "clients") renderClients();
@@ -278,7 +280,7 @@
 
     const kv = el("dl", "kv");
     const add = (k, v) => { const d = el("div"); d.appendChild(el("dt", "", k)); d.appendChild(el("dd", "", v || "—")); kv.appendChild(d); };
-    add("Customer", p.customer); add("Estimate #", p.estimateNo); add("Bid #", p.bidNo); add("Town / site", p.town); add("Notes", p.notes);
+    add("Customer", p.customer); add("Kim Project Manager", p.kimPm); add("Estimate #", p.estimateNo); add("Bid #", p.bidNo); add("Town / site", p.town); add("Notes", p.notes);
     box.appendChild(kv);
 
     const cs = ordered(p);
@@ -463,6 +465,7 @@
     status: ["status", "jobstatus"],
     estimateNo: ["estimate", "estimatenumber", "estimateno", "estimatenum", "est", "estno"],
     bidNo: ["bid", "bidnumber", "bidno", "bidnum"],
+    kimPm: ["kimpm", "kimprojectmanager", "kimindustriesprojectmanager", "kimpmname", "kimpmanager"],
     town: ["town", "site", "townsite", "city", "jobsite", "address", "sitelocation"],
     notes: ["notes", "note", "comments", "comment"]
   };
@@ -494,18 +497,18 @@
   const REP_COLS = [
     { k: "job", h: "Job #", w: 10 }, { k: "name", h: "Project", w: 34 }, { k: "customer", h: "Customer", w: 30 },
     { k: "location", h: "Location", w: 15 }, { k: "town", h: "Town", w: 20 }, { k: "status", h: "Status", w: 11 },
-    { k: "pm", h: "Project lead", w: 26 }, { k: "ap", h: "Invoicing contact", w: 36 },
+    { k: "kim", h: "Kim Project Manager", w: 22 }, { k: "contacts", h: "Client Contacts", w: 58 },
     { k: "estimateNo", h: "Estimate #", w: 12, xlsxOnly: true }, { k: "bidNo", h: "Bid #", w: 12, xlsxOnly: true }
   ];
-  const NO_PM = "None assigned";
   function repRows() {
     const keep = p => (rep.loc === "all" || p.location === rep.loc) &&
       (!rep.statuses.length || rep.statuses.includes(p.status)) &&
       (!rep.clients.length || rep.clients.includes((p.customer || "").trim().toLowerCase()));
     return projects.filter(keep).map(p => {
-      const cs = contactsOf(p), pm = cs.filter(c => isLead(c) && c.name).sort(byLead)[0], ap = cs.find(c => c.type === "Accounts Payable" && (c.name || c.email));
+      // every client contact on the project, one per line: leads first, then Name (Type) · email · phone
+      const contacts = ordered(p).filter(c => c.name || c.email).map(c => [(c.name || c.email) + (c.type ? " (" + c.type + ")" : ""), c.name ? c.email : "", c.phone].filter(Boolean).join(" · ")).join("\n");
       return { job: p.job || "", name: p.name || "", customer: (p.customer || "").trim(), location: LOC_LABEL[p.location] || p.location || "", town: p.town || "", status: p.status || "",
-        pm: pm ? pm.name + (pm.type === "Project Manager" ? "" : " (" + pm.type + ")") : NO_PM, ap: ap ? [ap.name, ap.email].filter(Boolean).join(" · ") : "", estimateNo: p.estimateNo || "", bidNo: p.bidNo || "" };
+        kim: p.kimPm || "", contacts, estimateNo: p.estimateNo || "", bidNo: p.bidNo || "" };
     }).sort((a, b) => a.customer.localeCompare(b.customer, undefined, { sensitivity: "base" }) || String(a.job).localeCompare(String(b.job), undefined, { numeric: true }));
   }
   function repSummary() {
@@ -540,7 +543,7 @@
     const thead = $("repTable").tHead; thead.textContent = ""; const hr = thead.insertRow(); cols.forEach(c => hr.appendChild(el("th", "", c.h)));
     hr.querySelectorAll("th").forEach(th => { th.style.padding = ""; });
     const tb = $("repTable").tBodies[0]; tb.textContent = "";
-    repData.forEach(r => { const tr = tb.insertRow(); cols.forEach(c => { const td = tr.insertCell(); td.textContent = r[c.k]; if (c.k === "pm" && r.pm === NO_PM) td.className = "none"; }); });
+    repData.forEach(r => { const tr = tb.insertRow(); cols.forEach(c => { const td = tr.insertCell(); td.textContent = r[c.k]; if (c.k === "contacts") td.className = "multi"; }); });
     $("repEmpty").hidden = repData.length > 0; $("repTable").hidden = !repData.length;
     $("repCount").textContent = repData.length + (repData.length === 1 ? " job" : " jobs") + " in this report";
     ["repPrint", "repPdf", "repXlsx"].forEach(id => { $(id).disabled = !repData.length; });
@@ -587,8 +590,8 @@
       head.height = 20;
       repData.forEach((r, ri) => {
         const row = ws.getRow(5 + ri);
-        REP_COLS.forEach((c, i) => { const cell = row.getCell(i + 1), v = r[c.k]; cell.value = (c.k === "job" && /^\d+$/.test(v)) ? Number(v) : v; cell.alignment = { vertical: "top", wrapText: c.k === "name" || c.k === "ap" }; if (c.k === "job") cell.alignment = { vertical: "top", horizontal: "left" };
-          cell.border = { bottom: { style: "thin", color: { argb: "FFDBE3EC" } } }; if (c.k === "pm" && v === NO_PM) cell.font = { color: { argb: "FFC8161D" } }; });
+        REP_COLS.forEach((c, i) => { const cell = row.getCell(i + 1), v = r[c.k]; cell.value = (c.k === "job" && /^\d+$/.test(v)) ? Number(v) : v; cell.alignment = { vertical: "top", wrapText: c.k === "name" || c.k === "contacts" }; if (c.k === "job") cell.alignment = { vertical: "top", horizontal: "left" };
+          cell.border = { bottom: { style: "thin", color: { argb: "FFDBE3EC" } } };});
       });
       ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + repData.length, column: REP_COLS.length } };
       const buf = await wb.xlsx.writeBuffer();
@@ -619,8 +622,7 @@
       doc.autoTable({ startY: y, margin: { left: M, right: M, bottom: 40 }, head: [cols.map(c => c.h)], body: repData.map(r => cols.map(c => r[c.k])),
         styles: { fontSize: 8, cellPadding: 3.5, textColor: [35, 31, 32], lineColor: [219, 227, 236], lineWidth: 0.4, overflow: "linebreak" },
         headStyles: { fillColor: [27, 117, 188], textColor: 255, fontStyle: "bold" }, alternateRowStyles: { fillColor: [245, 249, 253] },
-        columnStyles: { 0: { cellWidth: 46 }, 3: { cellWidth: 62 }, 5: { cellWidth: 48 } },
-        didParseCell: d => { if (d.section === "body" && cols[d.column.index].k === "pm" && d.cell.raw === NO_PM) d.cell.styles.textColor = [200, 22, 29]; } });
+        columnStyles: { 0: { cellWidth: 40 }, 3: { cellWidth: 58 }, 5: { cellWidth: 40 }, 6: { cellWidth: 70 }, 7: { cellWidth: 190 } } });
       const n = doc.getNumberOfPages();
       for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(93, 103, 117); doc.text("Page " + i + " of " + n, W - M, H - 20, { align: "right" }); doc.text("Kim Industries · Project Register", M, H - 20); }
       doc.save(fileBase() + ".pdf");
@@ -649,7 +651,7 @@
     const byKey = new Map(clientsData().map(g => [g.key, g]));
     const seenJobs = new Set(projects.map(p => (p.job || "").toLowerCase()));
     importItems = rows.slice(1).map((r, n) => {
-      const d = { job: get(r, "job"), name: get(r, "name"), customer: get(r, "customer"), town: get(r, "town"), notes: get(r, "notes"), estimateNo: get(r, "estimateNo"), bidNo: get(r, "bidNo") };
+      const d = { job: get(r, "job"), name: get(r, "name"), customer: get(r, "customer"), town: get(r, "town"), notes: get(r, "notes"), estimateNo: get(r, "estimateNo"), bidNo: get(r, "bidNo"), kimPm: get(r, "kimPm") };
       const loc = get(r, "location"); d.location = /ny|hudson|hv|wc|westchester/i.test(loc) ? "WC" : "CT";
       d.status = STATUSES.find(x => x.toLowerCase() === get(r, "status").toLowerCase()) || "Active";
       const item = { line: n + 2, data: d, ok: true, reason: "", inv: [], isNew: false };
@@ -770,7 +772,7 @@
   });
 
   // ---------- Edit / add form ----------
-  const F = { job: "f-job", name: "f-name", customer: "f-cust", location: "f-loc", town: "f-town", status: "f-status", notes: "f-notes", estimateNo: "f-est", bidNo: "f-bid" };
+  const F = { job: "f-job", name: "f-name", customer: "f-cust", location: "f-loc", town: "f-town", status: "f-status", notes: "f-notes", estimateNo: "f-est", bidNo: "f-bid", kimPm: "f-kim" };
 
   // Contact-row editor shared by the project form (ids c0-…) and the client form (ids k0-…).
   const projCtx = { wrap: null, get list() { return formContacts; }, pre: "c", min1: true, cust: () => $("f-cust").value, render: () => renderEditor(projCtx) };
