@@ -132,7 +132,7 @@ tbody tr:hover td { background: color-mix(in srgb, var(--bg) 70%, var(--surface)
   td { padding: 0; border: 0; }
   td.c-job { grid-column: 1; }
   td.c-loc { grid-column: 2; grid-row: 1; text-align: right; }
-  td.c-name, td.c-cust, td.c-status, td.c-contacts, td.c-cname { grid-column: 1 / -1; }
+  td.c-name, td.c-cust, td.c-kim, td.c-status, td.c-contacts, td.c-cname { grid-column: 1 / -1; }
   td.c-cust { color: var(--muted); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -168,10 +168,10 @@ table.plain th { padding: 10px 14px; }
 .cfwrap { position: relative; }
 .cfpanel { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; width: 320px; max-width: calc(100vw - 32px); background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(20,50,90,.18); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .cfpanel input[type=search] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
-#cfList, #rcList { max-height: 300px; overflow: auto; display: flex; flex-direction: column; }
-#cfList label, #rcList label { display: flex; gap: 8px; align-items: center; padding: 6px 4px; border-radius: 6px; cursor: pointer; font-size: 14px; }
-#cfList label:hover, #rcList label:hover { background: var(--kim-blue-tint); }
-#cfList label span.n, #rcList label span.n { margin-left: auto; color: var(--muted); font-size: 12px; }
+#cfList, #rcList, #kfList, #rkList { max-height: 300px; overflow: auto; display: flex; flex-direction: column; }
+#cfList label, #rcList label, #kfList label, #rkList label { display: flex; gap: 8px; align-items: center; padding: 6px 4px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+#cfList label:hover, #rcList label:hover, #kfList label:hover, #rkList label:hover { background: var(--kim-blue-tint); }
+#cfList label span.n, #rcList label span.n, #kfList label span.n, #rkList label span.n { margin-left: auto; color: var(--muted); font-size: 12px; }
 .cfactions { display: flex; justify-content: flex-end; }
 .repfilters { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-end; margin-bottom: 14px; }
 .repf { display: flex; flex-direction: column; gap: 4px; }
@@ -260,6 +260,14 @@ table.plain th { padding: 10px 14px; }
           <div class="cfactions"><button type="button" id="cfClear" class="btn">Show all clients</button></div>
         </div>
       </div>
+      <div class="cfwrap" id="kfWrap">
+        <button type="button" id="kfBtn" class="btn" aria-haspopup="true" aria-expanded="false">All Kim PMs ▾</button>
+        <div id="kfPanel" class="cfpanel" hidden>
+          <input id="kfSearch" type="search" placeholder="Find a name…" aria-label="Find a Kim Project Manager" autocomplete="off">
+          <div id="kfList" role="group" aria-label="Kim Industries Project Managers"></div>
+          <div class="cfactions"><button type="button" id="kfClear" class="btn">Show all Kim PMs</button></div>
+        </div>
+      </div>
       <select id="statusFilter" class="btn" aria-label="Filter by status">
         <option value="">Any status</option>
         <option>Active</option><option>Bidding</option><option>On hold</option><option>Complete</option>
@@ -275,6 +283,7 @@ table.plain th { padding: 10px 14px; }
           <th data-k="job"><button type="button">Job #<span class="arrow">↕</span></button></th>
           <th data-k="name"><button type="button">Project<span class="arrow">↕</span></button></th>
           <th data-k="customer"><button type="button">Customer<span class="arrow">↕</span></button></th>
+          <th data-k="kimPm"><button type="button">Kim PM<span class="arrow">↕</span></button></th>
           <th data-k="contacts"><button type="button">Contacts<span class="arrow">↕</span></button></th>
           <th data-k="location"><button type="button">Location<span class="arrow">↕</span></button></th>
           <th data-k="status"><button type="button">Status<span class="arrow">↕</span></button></th>
@@ -300,6 +309,16 @@ table.plain th { padding: 10px 14px; }
           </div>
         </div>
       </div>
+      <div class="repf"><span class="lab">Kim Project Manager</span>
+        <div class="cfwrap" id="rkWrap">
+        <button type="button" id="rkBtn" class="btn" aria-haspopup="true" aria-expanded="false">All Kim PMs ▾</button>
+        <div id="rkPanel" class="cfpanel" hidden>
+          <input id="rkSearch" type="search" placeholder="Find a name…" aria-label="Find a Kim Project Manager" autocomplete="off">
+          <div id="rkList" role="group" aria-label="Kim Industries Project Managers"></div>
+          <div class="cfactions"><button type="button" id="rkClear" class="btn">Show all Kim PMs</button></div>
+        </div>
+      </div>
+      </div>
       <div class="repf"><span class="lab">Location</span>
         <div class="seg" role="group" aria-label="Report location" id="rLoc">
           <button type="button" data-loc="all" aria-pressed="true">All</button>
@@ -309,6 +328,11 @@ table.plain th { padding: 10px 14px; }
       </div>
       <div class="repf"><span class="lab">Status</span>
         <div class="seg" role="group" aria-label="Report status" id="rStatus"></div>
+      </div>
+      <div class="repf"><span class="lab">Sort by</span>
+        <select id="repSort" class="btn" aria-label="Sort the report by">
+          <option value="customer">Customer</option><option value="kim">Kim Project Manager</option><option value="job">Job #</option><option value="location">Location</option><option value="status">Status</option>
+        </select>
       </div>
     </div>
     <div class="repbar noprint">
@@ -387,7 +411,7 @@ table.plain th { padding: 10px 14px; }
       <div class="field"><label for="f-town">Town / site</label><input id="f-town" autocomplete="off" placeholder="Optional"></div>
       <div class="field"><label for="f-status">Status</label>
         <select id="f-status"><option>Active</option><option>Bidding</option><option>On hold</option><option>Complete</option></select></div>
-      <div class="field"><label for="f-kim">Kim Industries Project Manager</label><input id="f-kim" autocomplete="off" list="kimList" placeholder="Optional"><datalist id="kimList"></datalist></div>
+      <div class="field"><label for="f-kim">Kim Industries Project Manager</label><input id="f-kim" required autocomplete="off" list="kimList" placeholder="Who is managing this project?"><datalist id="kimList"></datalist></div>
       <div class="sub wide"><span>Contacts</span><small>Add at least one contact and choose what kind of contact they are.</small></div>
       <div class="wide" id="contactRows"></div>
       <div class="wide" id="autoInvBox"></div>

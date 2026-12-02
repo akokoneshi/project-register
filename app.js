@@ -8,7 +8,7 @@
   let projects = [], loaded = false, col = null, mode = "list";
   let editingId = null, viewingId = null, formContacts = [], formAuto = false;
   let clientKey = null, returnTo = null, clientQ = "", clients = [], clientContacts = [], editingClient = null;
-  const view = { loc: "all", status: "", clients: [], q: "", sortK: "job", sortDir: 1 };
+  const view = { loc: "all", status: "", clients: [], kims: [], q: "", sortK: "job", sortDir: 1 };
   try { const s = JSON.parse(localStorage.getItem("pr-view") || "null"); if (s) Object.assign(view, s); } catch (e) {}
   function saveView() { try { localStorage.setItem("pr-view", JSON.stringify(view)); } catch (e) {} }
 
@@ -40,6 +40,38 @@
 
   // A project can be led by a Project Manager, an Assistant Project Manager, an Operations Manager or an Executive.
   const LEAD_TYPES = ["Project Manager", "Assistant Project Manager", "Operations Manager", "Executive"];
+  // Kim Industries Project Manager helpers: a blank name is its own "Not assigned" choice.
+  const NONE_KEY = "__none__";
+  const kimKey = p => (p.kimPm || "").trim().toLowerCase() || NONE_KEY;
+  function kimOptions() {
+    const m = new Map();
+    projects.forEach(p => { const k = kimKey(p); const e = m.get(k) || { name: k === NONE_KEY ? "Not assigned" : p.kimPm.trim(), n: 0 }; e.n++; m.set(k, e); });
+    return [...m.entries()].sort((x, y) => (x[0] === NONE_KEY) - (y[0] === NONE_KEY) || x[1].name.localeCompare(y[1].name, undefined, { sensitivity: "base" }));
+  }
+  // A reusable "pick one or several" dropdown. ids: Wrap, Btn, Panel, Search, List, Clear share the prefix.
+  function makeMulti(pre, allLabel, getOptions, get, set) {
+    const $$ = x => $(pre + x);
+    function render() {
+      const opts = getOptions(), sel = get().filter(k => opts.some(([o]) => o === k));
+      const names = opts.filter(([k]) => sel.includes(k)).map(([, e]) => e.name);
+      $$("Btn").textContent = (!sel.length ? allLabel : names.length === 1 ? names[0] : names.length + " selected") + " ▾";
+      const list = $$("List"), keep = list.scrollTop, q = $$("Search").value.trim().toLowerCase(); list.textContent = "";
+      opts.filter(([k, e]) => !q || e.name.toLowerCase().includes(q)).forEach(([k, e]) => {
+        const lab = document.createElement("label"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = sel.includes(k);
+        cb.addEventListener("change", () => { set(cb.checked ? sel.concat(k) : sel.filter(x => x !== k)); });
+        lab.append(cb, document.createTextNode(e.name), el("span", "n", String(e.n))); list.appendChild(lab);
+      });
+      if (!list.children.length) list.appendChild(el("p", "notice", "No match."));
+      list.scrollTop = keep;
+    }
+    function open(o) { $$("Panel").hidden = !o; $$("Btn").setAttribute("aria-expanded", String(o)); if (o) { $$("Search").value = ""; render(); $$("Search").focus(); } }
+    $$("Btn").addEventListener("click", () => open($$("Panel").hidden));
+    $$("Search").addEventListener("input", render);
+    $$("Clear").addEventListener("click", () => set([]));
+    document.addEventListener("click", e => { if (!$$("Panel").hidden && !e.target.closest("#" + pre + "Wrap")) open(false); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && !$$("Panel").hidden) { open(false); $$("Btn").focus(); } });
+    return { render };
+  }
   const isPM = c => (c.type || "") === "Project Manager";
   const isLead = c => LEAD_TYPES.includes(c.type || "");
   const leadRank = c => { const i = LEAD_TYPES.indexOf(c.type || ""); return i < 0 ? LEAD_TYPES.length : i; };
@@ -146,6 +178,8 @@
 
     document.querySelectorAll("#locSeg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.loc === view.loc)));
     $("statusFilter").value = view.status;
+    if (!Array.isArray(view.kims)) view.kims = [];
+    kfMulti.render();
     // Client filter: pick one or several companies (each with its job count).
     const counts = new Map();
     projects.forEach(p => { const k = (p.customer || "").trim().toLowerCase(); if (!k) return; const e = counts.get(k) || { name: p.customer.trim(), n: 0 }; e.n++; counts.set(k, e); });
@@ -167,6 +201,7 @@
       (view.loc === "all" || p.location === view.loc) &&
       (!view.status || p.status === view.status) &&
       (!view.clients.length || view.clients.includes((p.customer || "").trim().toLowerCase())) &&
+      (!view.kims.length || view.kims.includes(kimKey(p))) &&
       (!q || hay(p).includes(q))
     ).sort((a, b) => String(sortVal(a, view.sortK)).localeCompare(String(sortVal(b, view.sortK)), undefined, { numeric: true, sensitivity: "base" }) * view.sortDir);
 
@@ -182,6 +217,7 @@
       const nums = [p.estimateNo && "Est. " + p.estimateNo, p.bidNo && "Bid " + p.bidNo].filter(Boolean).join(" · ");
       if (nums) n.appendChild(el("span", "note", nums));
       cell("c-cust").textContent = p.customer || "—";
+      cell("c-kim").textContent = p.kimPm || "—";
       const cc = cell("c-contacts"); const cs = ordered(p);
       const lines = cs.some(isLead) ? cs.slice() : [null].concat(cs);   // null = "no project lead" notice
       const box = el("span", "clines");
@@ -215,6 +251,7 @@
   }
 
   $("locSeg").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; view.loc = b.dataset.loc; saveView(); render(); });
+  const kfMulti = makeMulti("kf", "All Kim PMs", kimOptions, () => view.kims, v => { view.kims = v; saveView(); render(); });
   let cfOptions = [];
   function renderCf() {
     const sel = view.clients, q = $("cfSearch").value.trim().toLowerCase();
@@ -491,7 +528,7 @@
   let importItems = [];
 
   // ---------- Report (preview, print, PDF, Excel) ----------
-  const rep = { clients: [], loc: "all", statuses: [] };
+  const rep = { clients: [], kims: [], loc: "all", statuses: [], sort: "customer" };
   let repOptions = [], repData = [];
   const LOC_LABEL = { CT: "Connecticut", WC: "Hudson Valley" };
   const REP_COLS = [
@@ -503,17 +540,23 @@
   function repRows() {
     const keep = p => (rep.loc === "all" || p.location === rep.loc) &&
       (!rep.statuses.length || rep.statuses.includes(p.status)) &&
-      (!rep.clients.length || rep.clients.includes((p.customer || "").trim().toLowerCase()));
+      (!rep.clients.length || rep.clients.includes((p.customer || "").trim().toLowerCase())) &&
+      (!rep.kims.length || rep.kims.includes(kimKey(p)));
     return projects.filter(keep).map(p => {
       // every client contact on the project, one per line: leads first, then Name (Type) · email · phone
       const contacts = ordered(p).filter(c => c.name || c.email).map(c => [(c.name || c.email) + (c.type ? " (" + c.type + ")" : ""), c.name ? c.email : "", c.phone].filter(Boolean).join(" · ")).join("\n");
       return { job: p.job || "", name: p.name || "", customer: (p.customer || "").trim(), location: LOC_LABEL[p.location] || p.location || "", town: p.town || "", status: p.status || "",
         kim: p.kimPm || "", contacts, estimateNo: p.estimateNo || "", bidNo: p.bidNo || "" };
-    }).sort((a, b) => a.customer.localeCompare(b.customer, undefined, { sensitivity: "base" }) || String(a.job).localeCompare(String(b.job), undefined, { numeric: true }));
+    }).sort((a, b) => {
+      const cmp = (x, y) => String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: "base" });
+      const first = rep.sort === "kim" ? (a.kim ? 0 : 1) - (b.kim ? 0 : 1) || cmp(a.kim, b.kim) : rep.sort === "job" ? cmp(a.job, b.job) : rep.sort === "location" || rep.sort === "status" ? cmp(a[rep.sort], b[rep.sort]) : cmp(a.customer, b.customer);
+      return first || cmp(a.customer, b.customer) || cmp(a.job, b.job);
+    });
   }
   function repSummary() {
     const names = repOptions.filter(([k]) => rep.clients.includes(k)).map(([, e]) => e.name);
-    const parts = ["Customer: " + (names.length ? names.join(", ") : "All"), "Location: " + (rep.loc === "all" ? "All" : LOC_LABEL[rep.loc]), "Status: " + (rep.statuses.length ? rep.statuses.join(", ") : "All")];
+    const kn = kimOptions().filter(([k]) => rep.kims.includes(k)).map(([, e]) => e.name);
+    const parts = ["Customer: " + (names.length ? names.join(", ") : "All"), "Kim PM: " + (kn.length ? kn.join(", ") : "All"), "Location: " + (rep.loc === "all" ? "All" : LOC_LABEL[rep.loc]), "Status: " + (rep.statuses.length ? rep.statuses.join(", ") : "All")];
     return parts.join("   |   ");
   }
   const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
@@ -522,6 +565,7 @@
     projects.forEach(p => { const k = (p.customer || "").trim().toLowerCase(); if (!k) return; const e = counts.get(k) || { name: p.customer.trim(), n: 0 }; e.n++; counts.set(k, e); });
     repOptions = [...counts.entries()].sort((x, y) => x[1].name.localeCompare(y[1].name, undefined, { sensitivity: "base" }));
     rep.clients = rep.clients.filter(k => counts.has(k));
+    rkMulti.render(); $("repSort").value = rep.sort;
     const names = repOptions.filter(([k]) => rep.clients.includes(k)).map(([, e]) => e.name);
     $("rcBtn").textContent = (!rep.clients.length ? "All clients" : names.length === 1 ? names[0] : names.length + " clients") + " ▾";
     const list = $("rcList"), keep = list.scrollTop, q = $("rcSearch").value.trim().toLowerCase(); list.textContent = "";
@@ -550,9 +594,11 @@
     $("repHeadSub").textContent = today() + "  ·  " + repSummary() + "  ·  " + repData.length + " jobs";
   }
   function showReport() {
-    rep.clients = (view.clients || []).slice(); rep.loc = view.loc || "all"; rep.statuses = view.status ? [view.status] : [];
+    rep.clients = (view.clients || []).slice(); rep.kims = (view.kims || []).slice(); rep.loc = view.loc || "all"; rep.statuses = view.status ? [view.status] : [];
     $("rcSearch").value = ""; $("repErr").hidden = true; setMode("report"); renderReport();
   }
+  const rkMulti = makeMulti("rk", "All Kim PMs", kimOptions, () => rep.kims, v => { rep.kims = v; renderReport(); });
+  $("repSort").addEventListener("change", e => { rep.sort = e.target.value; renderReport(); });
   function rcOpen(open) { $("rcPanel").hidden = !open; $("rcBtn").setAttribute("aria-expanded", String(open)); if (open) { $("rcSearch").value = ""; renderReport(); $("rcSearch").focus(); } }
   $("reportBtn").addEventListener("click", showReport);
   $("repBack").addEventListener("click", showList);
@@ -921,6 +967,7 @@
     const data = {};
     for (const k in F) data[k] = $(F[k]).value.trim();
     if (!data.job || !data.name || !data.customer) { showErr("Job number, project name and customer are required."); return; }
+    if (!data.kimPm) { showErr("Enter the Kim Industries Project Manager."); $("f-kim").focus(); return; }
 
     const contacts = formContacts
       .map(c => ({ type: (c.type || "").trim(), name: (c.name || "").trim(), email: (c.email || "").trim(), phone: (c.phone || "").trim() }))
