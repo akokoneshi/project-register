@@ -1016,7 +1016,16 @@
     $("signInBtn").disabled = true;
     return;
   }
-  const sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { storageKey: "project-register-auth" } });
+  // The login is saved under the field app's name ("mo.auth"), so inside the Kim Industries hub
+  // (where every app shares one site) the register uses the same login as the hub and the other
+  // apps. A login saved under the old name is moved over, so nobody is signed out by the change.
+  const AUTH_KEY = "mo.auth", OLD_AUTH_KEY = "project-register-auth";
+  try {
+    const old = localStorage.getItem(OLD_AUTH_KEY);
+    if (old && !localStorage.getItem(AUTH_KEY)) localStorage.setItem(AUTH_KEY, old);
+    localStorage.removeItem(OLD_AUTH_KEY);
+  } catch (e) { /* storage unavailable: just sign in again */ }
+  const sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { storageKey: AUTH_KEY } });
   const T = "project_register";
   col = {
     add: async (data) => { const r = await sb.from(T).insert({ data }).select("id").single(); if (r.error) throw r.error; await load(); return r.data.id; },
